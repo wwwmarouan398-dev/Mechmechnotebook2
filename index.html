@@ -13029,5 +13029,234 @@ setInterval(()=>{if(!c.rest||document.hidden)return;if(++mins>=20){mins=0;showTo
 apply();
 })();
 </script>
+<!-- APP ADD-ON: page flip mode (off by default) -->
+<style>
+.pf-off,body.pf.pf-in #tab-lessons>:not(#lesson-content){display:none!important}
+body.pf #tab-lessons{animation:none!important}
+body.pf #hlbar{bottom:118px}
+#pf-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:72px;z-index:80;display:none;align-items:center;background:var(--bg-card);color:var(--ink-main);border:1px solid var(--border-soft);border-radius:99px;font:14px system-ui}
+#pf-pill span{padding:7px 16px}
+body.hidebars #pf-pill{bottom:8px}
+.pf-layer{position:fixed;left:0;overflow:hidden;z-index:90;pointer-events:none}
+.pf-layer *{animation:none!important;transition:none!important}
+body.pf-full :is(.app-header,.bottom-nav,.fab,.study-toolbar,#tab-lessons>:not(#lesson-content)){display:none!important}
+body.pf-full main{padding-top:12px;padding-bottom:72px}
+body.pf-full #pf-pill{bottom:10px}
+#pf-fs{position:fixed;right:14px;bottom:200px;z-index:80;display:none;box-shadow:0 6px 18px #0003;background:var(--bg-card)}
+#pf-fs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;vertical-align:middle}
+body.hidebars #pf-fs{bottom:124px}
+body.pf-full #pf-fs{bottom:8px;opacity:.8}
+.pf-edge{position:fixed;left:0;z-index:91;pointer-events:none;transform-origin:50% 50%}
+</style>
+<button class="app-btn" id="pf-fs" aria-label="Full screen"><svg viewBox="0 0 24 24"><path/></svg></button>
+<div id="pf-pill"><span role="button" aria-label="Previous page">‹</span><b></b><span role="button" aria-label="Next page">›</span></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),root=$("lesson-content"),tab=$("tab-lessons"),pill=$("pf-pill");
+let c={on:false,snd:true,pos:{}};try{Object.assign(c,JSON.parse(localStorage.getItem("nb_pf")))}catch(e){}
+const save=()=>{try{localStorage.setItem("nb_pf",JSON.stringify(c))}catch(e){}};
+let pages=[],p=0,turn=null,sig="",dirty=true,full=false;
+const key=()=>appState.activeModuleId+":"+appState.activeLectureId;
+const visible=()=>c.on&&root.offsetWidth>0;
+const top0=()=>{scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0};
+const signature=()=>[full,innerWidth,innerHeight,appState.fontMode,appState.fontScale,appState.focusMode,document.body.classList.contains("spaced"),document.body.style.cssText].join();
+
+function show(i){
+  p=Math.max(0,Math.min(i,pages.length-1));
+  pages.forEach((a,n)=>a.forEach(el=>el.classList.toggle("pf-off",n!==p)));
+  document.body.classList.toggle("pf-in",p>0);
+  pill.querySelector("b").textContent=(p+1)+" / "+pages.length;
+  c.pos[key()]=pages[p]?[...root.children].indexOf(pages[p][0]):0;save();
+  top0();
+}
+/* Pages are fixed here. Opening a card never re-runs this; a tall page just scrolls. */
+function build(){
+  cancel();
+  pill.style.display=visible()?"flex":"none";
+  document.body.classList.toggle("pf",c.on);
+  document.documentElement.style.scrollBehavior=c.on?"auto":"";
+  if(!c.on){document.body.classList.remove("pf-in");[...root.children].forEach(e=>e.classList.remove("pf-off"));pages=[];return}
+  if(!visible()){dirty=true;return}
+  dirty=false;sig=signature();
+  const want=c.pos[key()]||0;
+  document.body.classList.remove("pf-in");
+  const kids=[...root.children];kids.forEach(e=>e.classList.remove("pf-off"));
+  top0();
+  const head=document.querySelector(".app-header").offsetHeight,H=innerHeight-head-(full?84:124);
+  let page=[],start=root.getBoundingClientRect().top,limit=H-Math.max(0,start-head);
+  pages=[];
+  kids.forEach(el=>{
+    const r=el.getBoundingClientRect();
+    if(page.length&&r.height&&r.bottom-start>limit){
+      const carry=[];
+      while(page.length&&page[page.length-1].matches(".section-heading,.study-toolbar"))carry.unshift(page.pop());
+      if(page.length){pages.push(page);start=(carry[0]||el).getBoundingClientRect().top;limit=H}
+      page=carry;
+    }
+    page.push(el);
+  });
+  if(page.length)pages.push(page);
+  const at=pages.findIndex(a=>a.includes(kids[want]));
+  show(at<0?0:at);
+}
+
+function snapshot(){
+  const r=root.getBoundingClientRect(),head=Math.max(0,document.querySelector(".app-header").getBoundingClientRect().bottom);
+  const s=document.createElement("div"),m=document.createElement("main"),copy=root.cloneNode(true),b=getComputedStyle(document.body);
+  s.className="pf-layer";
+  Object.assign(s.style,{top:head+"px",width:innerWidth+"px",height:innerHeight-head+"px",backgroundColor:b.backgroundColor,backgroundImage:b.backgroundImage,backgroundSize:b.backgroundSize});
+  m.style.cssText="margin:0;padding:0;max-width:none";
+  copy.style.cssText=`position:absolute;margin:0;left:${r.left}px;top:${r.top-head}px;width:${r.width}px`;
+  m.append(copy);s.append(m);return s;
+}
+function edge(s,w,bg){
+  const e=document.createElement("div");e.className="pf-edge";
+  Object.assign(e.style,{top:s.style.top,height:s.style.height,width:w+"px",background:bg});
+  document.body.append(e);return e;
+}
+function begin(dir){
+  const to=p+dir;
+  if(turn||to<0||to>=pages.length)return false;
+  const from=p,y=scrollY;let s;
+  if(dir>0){s=snapshot();show(to)}else{show(to);s=snapshot();show(from);scrollTo(0,y)}
+  document.body.append(s);
+  const paper=getComputedStyle(document.body).backgroundColor,w=Math.min(96,innerWidth*.24);
+  turn={dir,from,to,y,s,w,t:0,
+    flap:edge(s,w,`linear-gradient(90deg,#0000 0,#0003 8%,#0000 35%,#fff5 70%,#0002),${paper}`),
+    shade:edge(s,36,"linear-gradient(90deg,#0005,#0000)")};
+  draw(0);return true;
+}
+/* t: 0 to 1. The fold line travels across the screen; text is clipped, never transformed. */
+function draw(t){
+  const T=turn,W=innerWidth,h=parseFloat(T.s.style.height);
+  T.t=t;
+  const x=T.dir>0?(1-t)*(W+T.w):t*(W+T.w);
+  const bend=Math.sin(Math.PI*Math.min(1,x/W)),lean=26*bend,k=.35+.65*bend;
+  const a=-Math.atan(2*lean/h),fold=x-T.w*.15;
+  T.s.style.clipPath=`polygon(0 0,${fold+lean}px 0,${fold-lean}px 100%,0 100%)`;
+  T.flap.style.transform=`translateX(${fold-T.w*k}px) skewX(${a}rad)`;
+  T.flap.style.width=T.w*k+"px";
+  T.shade.style.transform=`translateX(${fold}px) skewX(${a}rad)`;
+}
+function clear(){turn.s.remove();turn.flap.remove();turn.shade.remove();turn=null}
+function finish(ok){
+  const T=turn;if(!T||T.run)return;T.run=true;
+  if(ok)sound();
+  const a=T.t,b=ok?1:0,ms=120+300*Math.abs(b-a);let t0;
+  const step=now=>{
+    if(turn!==T)return;
+    t0=t0||now;const k=Math.min(1,(now-t0)/ms);
+    draw(a+(b-a)*(1-Math.pow(1-k,3)));
+    if(k<1)return requestAnimationFrame(step);
+    if(T.dir>0&&!ok){show(T.from);scrollTo(0,T.y)}
+    if(T.dir<0&&ok)show(T.to);
+    clear();
+  };
+  requestAnimationFrame(step);
+}
+function cancel(){if(turn)clear()}
+const flip=d=>{if(begin(d))finish(true)};
+
+/* Plays pageflip.mp3 if bundled, else a soft synthesized swish. */
+const audio=new Audio("pageflip.mp3");audio.preload="auto";
+function sound(){
+  let all=true;try{all=JSON.parse(localStorage.getItem("nb_snd"))??true}catch(e){}
+  if(!c.snd||!all)return;
+  audio.currentTime=0;const q=audio.play();if(q)q.catch(swish);
+}
+let ac,buf;
+function swish(){
+  ac=ac||new AudioContext();ac.resume();
+  const rate=ac.sampleRate,len=Math.round(rate*.42),t=ac.currentTime;
+  if(!buf){
+    buf=ac.createBuffer(1,len,rate);const d=buf.getChannelData(0);let y=0,grain=1;
+    for(let i=0;i<len;i++){
+      if(i%400===0)grain=.7+Math.random()*.6;
+      y+=.35*(Math.random()*2-1-y);
+      d[i]=y*grain*Math.sin(Math.PI*Math.pow(i/len,.7))**2;
+    }
+  }
+  const src=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain();
+  src.buffer=buf;f.type="lowpass";v.gain.value=.3;
+  f.frequency.setValueAtTime(900,t);f.frequency.linearRampToValueAtTime(3200,t+.2);f.frequency.linearRampToValueAtTime(800,t+.42);
+  src.connect(f).connect(v).connect(ac.destination);src.start(t);
+}
+/* Full screen: only the page-turn pill stays. Back or ✕ leaves it. */
+function setFull(v){
+  if(v===full)return;
+  full=v;
+  if(!v){c.on=was;save()}
+  else{was=c.on;c.on=true;save();document.querySelector("#pn").style.display="none";if(appState.activeTab!=="lessons")switchTab("lessons")}
+  document.body.classList.toggle("pf-full",v);
+  window.NativeUI?.full(v);
+  paintFs();
+  build();
+}
+const fs=$("pf-fs");
+let was=false;
+function paintFs(){
+  fs.style.display=tab.classList.contains("active")?"block":"none";
+  fs.setAttribute("aria-label",full?"Exit full screen":"Full screen");
+  fs.querySelector("path").setAttribute("d",full?"M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6":"M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6");
+}
+fs.onclick=()=>setFull(!full);
+paintFs();
+const back0=window.appBack;
+window.appBack=()=>{if(full){setFull(false);return true}return back0()};
+
+const blocked=el=>!visible()||!tab.contains(el)||el.closest(".table-wrap,.diagram-box,#lesson-pills,input,textarea");
+let g=null;
+addEventListener("touchstart",e=>{
+  g=null;if(turn||e.touches.length>1||blocked(e.target)||!getSelection().isCollapsed)return;
+  const t=e.touches[0];g={x:t.clientX,y:t.clientY,at:Date.now(),drag:false,v:0};
+},{passive:true});
+addEventListener("touchmove",e=>{
+  if(!g)return;
+  const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+  if(!g.drag){
+    if(Date.now()-g.at>450||Math.abs(dy)>14){g=null;return}
+    if(Math.abs(dx)<14||Math.abs(dx)<1.4*Math.abs(dy))return;
+    if(!begin(dx<0?1:-1)){g=null;return}
+    g.drag=true;
+  }
+  e.preventDefault();
+  if(turn){g.v=dx;draw(Math.max(0,Math.min(1,-turn.dir*dx/innerWidth)))}
+},{passive:false});
+const end=ok=>{if(g&&g.drag&&turn)finish(ok&&(turn.t>.25||(Date.now()-g.at<300&&-turn.dir*g.v>40)));g=null};
+addEventListener("touchend",()=>end(true));
+addEventListener("touchcancel",()=>end(false));
+tab.addEventListener("click",e=>{
+  if(blocked(e.target)||e.target.closest("button,a,.acc-header")||!getSelection().isCollapsed)return;
+  if(e.clientX<24)flip(-1);else if(e.clientX>innerWidth-24)flip(1);
+});
+pill.firstElementChild.onclick=()=>flip(-1);
+pill.querySelectorAll("span")[1].onclick=()=>flip(1);
+
+/* Contents jump: show the heading's page before the original handler scrolls to it. */
+const box=document.querySelector("#pn>div");
+box.addEventListener("click",e=>{
+  if(!visible()||box.querySelector("h3")?.textContent!=="Contents")return;
+  const i=pages.findIndex(a=>a.some(el=>el.matches(".section-heading")&&el.textContent===e.target.textContent));
+  if(i>=0)show(i);
+},true);
+new MutationObserver(()=>{
+  const h=box.querySelector("h3");
+  if(!h||h.textContent!=="Settings"||box.querySelector(".pfr"))return;
+  [["snd","Page flip sound"],["on","Page flip mode"]].forEach(([k,n])=>{
+    const b=document.createElement("button");b.className="row pfr";
+    const label=()=>b.textContent=n+": "+(c[k]?"on":"off");label();
+    b.onclick=()=>{c[k]=!c[k];save();label();if(k==="on")build()};
+    h.after(b);
+  });
+}).observe(box,{childList:true});
+
+new MutationObserver(build).observe(root,{childList:true});
+new MutationObserver(()=>{paintFs();if(full&&!tab.classList.contains("active"))setFull(false);else if(dirty)build();else pill.style.display=visible()?"flex":"none"}).observe(tab,{attributes:true,attributeFilter:["class"]});
+const check=()=>{if(visible()&&!turn&&(dirty||signature()!==sig))build()};
+document.addEventListener("click",()=>setTimeout(check,150),true);
+addEventListener("resize",()=>setTimeout(check,150));
+addEventListener("load",()=>document.fonts.ready.then(build));
+})();
+</script>
 </body>
 </html>
