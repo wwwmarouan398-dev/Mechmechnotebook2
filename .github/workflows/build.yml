@@ -1,0 +1,133 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/assets app/src/main/java/com/notebook/study
+          cp index.html app/src/main/assets/
+          curl -fL -o app/src/main/assets/hand.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/patrickhand/PatrickHand-Regular.ttf
+          mkdir -p app/src/main/res/drawable app/src/main/res/values
+          mkdir -p app/src/main/res/drawable-nodpi app/src/main/res/mipmap-anydpi-v26 app/src/main/res/mipmap-xxxhdpi
+          cp icon.png app/src/main/res/drawable-nodpi/cat.png
+          cp app/src/main/res/drawable-nodpi/cat.png app/src/main/res/mipmap-xxxhdpi/icon.png
+          cat > app/src/main/res/mipmap-anydpi-v26/icon.xml <<'X'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@drawable/cat"/>
+            <foreground android:drawable="@android:color/transparent"/>
+          </adaptive-icon>
+          X
+          cat > app/src/main/res/values/styles.xml <<'X'
+          <resources><style name="App" parent="android:Theme.Material.Light.NoActionBar">
+            <item name="android:windowBackground">#FFFDF7</item>
+            <item name="android:statusBarColor">#B91C1C</item>
+          </style></resources>
+          X
+          base64 -d > app/k.p12 <<'KEY'
+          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
+          KEY
+          cat > settings.gradle <<'X'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          X
+          cat > app/build.gradle <<'X'
+          plugins { id 'com.android.application' version '8.5.0' }
+          android {
+            namespace 'com.notebook.study'
+            compileSdk 34
+            defaultConfig { applicationId 'com.notebook.study'; minSdk 24; targetSdk 34; versionCode ${{ github.run_number }}; versionName '1.0' }
+            signingConfigs { fixed { storeFile file('k.p12'); storeType 'PKCS12'; storePassword 'android'; keyAlias 'app'; keyPassword 'android' } }
+            buildTypes { debug { signingConfig signingConfigs.fixed } }
+          }
+          X
+          cat > app/src/main/AndroidManifest.xml <<'X'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="MchMchNoteBook" android:icon="@mipmap/icon" android:theme="@style/App">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          X
+          cat > app/src/main/java/com/notebook/study/MainActivity.java <<'X'
+          package com.notebook.study;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebChromeClient;
+          public class MainActivity extends Activity {
+            private WebView w;
+            @Override public void onBackPressed() {
+              w.evaluateJavascript("window.appBack&&window.appBack()", r -> { if (!"true".equals(r)) finish(); });
+            }
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              w = new WebView(this);
+              w.setWebChromeClient(new WebChromeClient());
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              setContentView(w);
+              w.loadUrl("file:///android_asset/index.html");
+            }
+          }
+          X
+      - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StudyNotebook
+          path: app/build/outputs/apk/debug/app-debug.apk
